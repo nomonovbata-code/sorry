@@ -206,8 +206,9 @@ $("form").onsubmit = e => {
   e.preventDefault();
   const f = $("first").value.trim(), l = $("last").value.trim();
   if (!f || !l) return;
-  const who = [f,l].map(x => x.toLowerCase()).sort().join();
-  if ([ADMIN, ["nomonov","botir"], ["nomonov","botyr"]].some(n => [...n].sort().join() === who)) return openAdmin();
+  // so'zlar tartibi, katta-kichik harf va ortiqcha bo'shliq ahamiyatsiz
+  const who = [...new Set((f+" "+l).toLowerCase().split(/\s+/))].sort().join();
+  if (["номонов ботыр","nomonov botir","nomonov botyr"].some(n => n.split(" ").sort().join() === who)) return openAdmin();
   fullName = f + " " + l;
   $("name").textContent = fullName;
   $("login").classList.add("hide");
@@ -267,25 +268,24 @@ $("send").onclick = async () => {
 };
 
 async function openAdmin(){
-  let notes = local();
-  if (ready){
-  try {
-    const fb = await firebase();
-    const snap = await fb.get(fb.ref(fb.db, "comments"));
-    notes = Object.values(snap.val() || {}).reverse()
-      .map(n => ({name:n.name, text:n.text, date:new Date(n.date).toLocaleString("ru-RU")}));
-    if (!notes.length) notes = [{name:"Пока пусто", text:"", date:""}];
-  } catch { return alert("Не удалось загрузить: проверь настройки Firebase"); }
-  } else {
-    notes = [{name:"Внимание", text:"Firebase не подключён, видны только комментарии с этого устройства.", date:""}, ...notes];
-  }
   $("login").classList.add("hide");
   $("admin").classList.remove("hide");
-  $("list").replaceChildren(...(notes.length ? notes : [{name:"Пока пусто",text:"",date:""}]).map(n => {
+  const show = notes => $("list").replaceChildren(...notes.map(n => {
     const li = document.createElement("li");
-    li.textContent = `${n.name}: ${n.text} ${n.date}`;
+    li.textContent = n;
     return li;
   }));
+  show(["Загрузка…"]);
+  try {
+    const fb = await firebase();
+    const timeout = new Promise((_, no) => setTimeout(() => no(new Error("нет ответа от базы")), 10000));
+    const snap = await Promise.race([fb.get(fb.ref(fb.db, "comments")), timeout]);
+    const notes = Object.values(snap.val() || {}).reverse()
+      .map(n => `${n.name}: ${n.text} (${new Date(n.date).toLocaleString("ru-RU")})`);
+    show(notes.length ? notes : ["Пока нет комментариев"]);
+  } catch (e) {
+    show(["Ошибка: " + e.message]);
+  }
 }
 </script>
 </body>
