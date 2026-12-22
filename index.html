@@ -115,19 +115,15 @@ body{background:radial-gradient(ellipse at 30% 20%,#1b1650,#070a22 55%,#02030c)}
 <script type="module">
 // ===== SOZLAMALAR: Firebase konsolidagi qiymatlarni qo'ying =====
 const firebaseConfig = {
-  apiKey: "API_KEY",
-  authDomain: "PROJECT_ID.firebaseapp.com",
-  projectId: "PROJECT_ID",
-  appId: "APP_ID"
+  databaseURL: "https://sorry-9bab5-default-rtdb.firebaseio.com"
 };
-const ADMIN_EMAIL = "admin@example.com";
-const ready = firebaseConfig.apiKey !== "API_KEY";
+const ready = !!firebaseConfig.databaseURL;
 const local = () => { try { return JSON.parse(localStorage.getItem("notes")) || []; } catch { return []; } };
 async function firebase(){
   const u = "https://www.gstatic.com/firebasejs/10.12.5/firebase-";
-  const [a, f, au] = await Promise.all(["app","firestore","auth"].map(n => import(u+n+".js")));
+  const [a, d] = await Promise.all(["app","database"].map(n => import(u+n+".js")));
   const app = a.getApps()[0] || a.initializeApp(firebaseConfig);
-  return {...f, ...au, app, db:f.getFirestore(app)};
+  return {...d, db:d.getDatabase(app)};
 }
 const ADMIN = ["номонов", "ботыр"];
 
@@ -262,7 +258,7 @@ $("send").onclick = async () => {
       return;
     }
     const fb = await firebase();
-    await fb.addDoc(fb.collection(fb.db, "comments"), {name:fullName, text, date:fb.serverTimestamp()});
+    await fb.push(fb.ref(fb.db, "comments"), {name:fullName, text, date:Date.now()});
     $("status").textContent = "Отправлено. Спасибо ❤";
   } catch {
     $("status").textContent = "Не отправилось, попробуй ещё раз.";
@@ -273,17 +269,13 @@ $("send").onclick = async () => {
 async function openAdmin(){
   let notes = local();
   if (ready){
-  const password = prompt("Пароль администратора");
-  if (!password) return;
   try {
     const fb = await firebase();
-    await fb.signInWithEmailAndPassword(fb.getAuth(fb.app), ADMIN_EMAIL, password);
-    const snap = await fb.getDocs(fb.query(fb.collection(fb.db, "comments"), fb.orderBy("date", "desc")));
-    notes = snap.docs.map(d => {
-      const n = d.data();
-      return {name:n.name, text:n.text, date:n.date?.toDate().toLocaleString("ru-RU") || ""};
-    });
-  } catch { return alert("Не удалось войти: проверь пароль и настройки Firebase"); }
+    const snap = await fb.get(fb.ref(fb.db, "comments"));
+    notes = Object.values(snap.val() || {}).reverse()
+      .map(n => ({name:n.name, text:n.text, date:new Date(n.date).toLocaleString("ru-RU")}));
+    if (!notes.length) notes = [{name:"Пока пусто", text:"", date:""}];
+  } catch { return alert("Не удалось загрузить: проверь настройки Firebase"); }
   } else {
     notes = [{name:"Внимание", text:"Firebase не подключён, видны только комментарии с этого устройства.", date:""}, ...notes];
   }
